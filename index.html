@@ -58,4 +58,13 @@ function report(){if(!last)return '';return ['SITPOL | Desarrollado por 8G',...L
 async function copy(){try{await navigator.clipboard.writeText(report());status($('status').textContent+' Resultado copiado.',$('status').className)}catch(e){window.prompt('Copia el resultado:',report())}}$('copy').onclick=copy;$('share').onclick=async()=>{if(navigator.share){try{await navigator.share({title:'SITPOL',text:report()});return}catch(e){if(e.name==='AbortError')return}}await copy()};$('maps').onclick=()=>{if(last)window.open(`https://www.google.com/maps?q=${last.lat},${last.lon}`,'_blank','noopener')};
 function sourceReset(){seq++;if(requestController)requestController.abort();last=null;enable(false);render({},{});if(boundary){boundary.remove();boundary=null}status('Fuente cambiada. Realiza una nueva consulta.')}
 $('localFiles').onchange=async()=>{try{const selected={};for(const f of $('localFiles').files){const l=LEVELS.find(x=>x.file===f.name.toLowerCase().replace(/\.(geojson|json)$/,''));if(!l)continue;const fc=JSON.parse(await f.text());if(!checkCollection(fc)||!fc.features.length)throw Error('GeoJSON inválido: '+f.name);selected[l.id]=fc}if(LEVELS.some(l=>!selected[l.id]))throw Error('Se requieren las cinco capas válidas.');local=selected;sourceReset();$('sourceStatus').textContent='Fuente activa: GeoJSON locales. Deben estar en WGS84 (EPSG:4326).'}catch(e){status(e.message,'warn')}};$('online').onclick=()=>{local=null;$('localFiles').value='';sourceReset();$('sourceStatus').textContent='Fuente activa: servicio INEC.'};
-</script></body></html>
+ </script>
+
+<!-- Cloudflare Web Analytics -->
+<script type='module'
+src='https://static.cloudflareinsights.com/beacon.min.js'
+data-cf-beacon='{"token": "0b591a1120424e7e8be5f411531efb67"}'>
+</script>
+<!-- End Cloudflare Web Analytics -->
+
+</body></html>
