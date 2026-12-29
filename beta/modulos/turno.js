@@ -5,7 +5,7 @@
   const el = id => document.getElementById(id);
   const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }, del(k) { try { localStorage.removeItem(k); } catch { } } };
   const TYPES = { franco: 'Franco', vacaciones: 'Vacaciones', permiso: 'Permiso', otro: 'Otro' };
-  const STATE = { work: 'En servicio', rest: 'En descanso', waiting: 'Aún no inicia', off: 'Ciclo suspendido' };
+  const STATE = { work: 'En servicio', rest: 'En descanso', waiting: 'Fuera de servicio', off: 'Ciclo suspendido' };
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   const pad = n => String(n).padStart(2, '0');
   const KEYS = ['work', 'rest', 'day', 'start', 'zone', 'daysOn', 'daysOff'];
@@ -62,9 +62,9 @@
     let sum = 0;
     for (let d = 1; d <= total; d++) {
       const info = C.day(y, m, d, cfg), id = `${y}-${pad(m + 1)}-${pad(d)}`, b = node('button', 'turno-day'); sum += info.work;
-      b.type = 'button'; b.dataset.kind = info.off >= 12 ? 'off' : info.work ? 'work' : info.rest ? 'rest' : 'none';
+      b.type = 'button'; const free = info.franco || info.leave >= 12; b.dataset.kind = free ? 'off' : info.work ? 'work' : info.rest ? 'rest' : 'none';
       if (id === today) b.setAttribute('aria-current', 'date'); b.setAttribute('aria-pressed', String(id === picked));
-      const text = info.off >= 12 ? (info.parts.some(p => p.type === 'franco') ? 'Franco' : 'Libre') : info.work ? +info.work.toFixed(1) + ' h' : info.rest ? '0 h' : '–';
+      const text = free ? (info.franco || info.parts.some(p => p.type === 'franco' && !p.auto) ? 'Franco' : 'Libre') : info.work ? +info.work.toFixed(1) + ' h' : info.rest ? '0 h' : '–';
       b.append(node('b', '', d), node('small', '', text)); b.setAttribute('aria-label', `${d}: ${info.work ? +info.work.toFixed(1) + ' horas de servicio' : 'sin servicio'}`);
       b.onclick = () => { picked = id; calendar(); }; cells.push(b);
     }
@@ -98,12 +98,30 @@
     try { if (window.Notification?.permission === 'granted') new Notification('SITPOL · Mi Turno', { body: text }); } catch { /* Chrome para Android exige service worker: queda el aviso en pantalla */ }
   }
 
-  function fill() { const c = { daysOn: 9, daysOff: 3, ...(cfg || { work: 8, rest: 8, zone: 'continental', day: C.local(Date.now(), {}).slice(0, 10), start: '07:00' }) }; for (const k of KEYS) el('turno_' + k).value = c[k]; }
-  document.querySelectorAll('[data-turno-preset]').forEach(b => b.onclick = () => { [el('turno_work').value, el('turno_rest').value] = b.dataset.turnoPreset.split('x'); });
+  let shown = '';
+  function fill() {
+    const c = { daysOn: 9, daysOff: 3, ...(cfg || { work: 8, rest: 8, zone: 'continental', day: C.local(Date.now(), {}).slice(0, 10), start: '07:00' }) };
+    const e = cfg && C.entry(Date.now(), cfg); if (e) [c.day, c.start] = C.local(e, cfg).split('T');
+    for (const k of KEYS) el('turno_' + k).value = c[k]; shown = c.day + c.start; preview();
+  }
+  function draft() {
+    const c = { exceptions: cfg?.exceptions || [] }; for (const k of KEYS) c[k] = el('turno_' + k).value;
+    for (const k of ['work', 'rest', 'daysOn', 'daysOff']) c[k] = Number(c[k]);
+    c.blockDay = cfg ? cfg.blockDay || cfg.day : c.day;
+    if (cfg && c.day + c.start === shown) { c.day = cfg.day; c.start = cfg.start; } // sin cambios: conserva el ingreso original
+    return c;
+  }
+  function preview() {
+    const c = draft(), box = el('turnoPreview'), s = C.validate(c) ? null : C.at(Date.now(), c);
+    if (!s) { box.textContent = C.validate(c); return; }
+    const saved = cfg; cfg = c; const text = when(s.next); cfg = saved;
+    box.textContent = 'Con estos datos, ahora estás: ' + (s.state === 'work' ? 'EN SERVICIO hasta ' + text : s.state === 'rest' ? 'EN DESCANSO, ingresas ' + text : s.state === 'off' ? 'EN FRANCO, regresas ' + text : 'fuera de servicio, ingresas ' + text) + '.';
+  }
+  document.querySelectorAll('[data-turno-preset]').forEach(b => b.onclick = () => { [el('turno_work').value, el('turno_rest').value] = b.dataset.turnoPreset.split('x'); preview(); });
+  el('turnoForm').addEventListener('input', preview); el('turnoConfig').addEventListener('toggle', () => { if (el('turnoConfig').open) fill(); });
   el('turnoToday').onchange = e => { cfg = C.setToday(Date.now(), Number(e.target.value), cfg); picked = null; fill(); save('Listo: calendario y francos recalculados.'); };
   el('turnoForm').onsubmit = e => {
-    e.preventDefault(); const c = { exceptions: cfg?.exceptions || [] }; for (const k of KEYS) c[k] = el('turno_' + k).value; for (const k of ['work', 'rest', 'daysOn', 'daysOff']) c[k] = Number(c[k]);
-    const today = C.local(Date.now(), c).slice(0, 10); c.blockDay = !cfg || c.day > today ? c.day : cfg.blockDay || c.day;
+    e.preventDefault(); const c = draft();
     const bad = C.validate(c); if (bad) return say(bad);
     cfg = c; picked = null; el('turnoConfig').open = false; save('Horario guardado en este dispositivo.'); el('turno').scrollIntoView({ block: 'start' });
   };

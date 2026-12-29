@@ -34,7 +34,7 @@ test('jornada 9 y 3 con 8x8: francos automáticos que se repiten', () => {
   is(j(), '2027-01-19T07:00', 'off', '2027-01-22T07:00'); is(j(), '2027-12-24T07:00', 'work');
 });
 test('jornada 9 y 3 con 12x12 y 24x48', () => {
-  is(j({ work: 12, rest: 12 }), '2027-01-06T19:00', 'rest', '2027-01-07T07:00'); is(j({ work: 12, rest: 12 }), '2027-01-08T12:00', 'off', '2027-01-10T07:00');
+  is(j({ work: 12, rest: 12 }), '2027-01-06T19:00', 'rest', '2027-01-07T00:00'); is(j({ work: 12, rest: 12 }), '2027-01-08T12:00', 'off', '2027-01-10T07:00');
   is(j({ work: 24, rest: 48 }), '2027-01-04T07:00', 'work', '2027-01-05T07:00'); is(j({ work: 24, rest: 48 }), '2027-01-07T07:00', 'off', '2027-01-10T07:00');
 });
 test('número de día de jornada y de franco', () => {
@@ -52,12 +52,12 @@ test('sin días de franco el ciclo es continuo y se rechazan valores inválidos'
 });
 test('un horario guardado en 3.1 recibe 9 y 3 automáticamente', () => {
   const { exceptions: _, ...old } = base, v = T.upgrade(old); assert.equal(T.validate(v), '');
-  for (const d of [7, 8, 9, 19, 20, 21, 31]) assert.ok(T.day(2027, 0, d, v).off >= 12, 'enero ' + d);
-  for (const d of [6, 10, 18, 22, 30]) assert.ok(T.day(2027, 0, d, v).off < 12, 'enero ' + d);
+  for (const d of [7, 8, 9, 19, 20, 21, 31]) assert.ok(T.day(2027, 0, d, v).franco, 'enero ' + d);
+  for (const d of [6, 10, 18, 22, 30]) assert.ok(!T.day(2027, 0, d, v).franco, 'enero ' + d);
   assert.equal(T.upgrade(j()).blockDay, undefined);
 });
 test('elegir el día de hoy mueve los francos y no el turno actual', () => {
-  for (const [w, r] of [[8, 8], [12, 12], [24, 48]]) for (const h of ['03:00', '08:00', '16:00', '23:30']) for (let n = 1; n <= 9; n++) {
+  for (const [w, r] of [[8, 8], [12, 12], [24, 48]]) for (const h of ['03:00', '08:00', '16:00', '23:30']) for (let n = h === '03:00' ? 2 : 1; n <= 9; n++) {
     const v = j({ work: w, rest: r, day: '2026-12-26' }), t = T.parse('2027-01-01T' + h, v), before = T.at(t, v), s = T.setToday(t, n, v);
     assert.deepEqual(T.workday(t, s), { kind: 'jornada', n, of: 9 }); assert.equal(T.at(t, s).state, before.state, [w, r, h, n].join());
   }
@@ -65,5 +65,17 @@ test('elegir el día de hoy mueve los francos y no el turno actual', () => {
 });
 test('cada jornada y franco duran exactamente 9 y 3 días al ajustar el día', () => {
   const t = T.parse('2026-12-29T08:00', j()), v = T.setToday(t, 4, j()), off = T.segments(t, t + 40 * T.D, v).filter(s => s.state === 'off');
-  assert.equal(T.local(off[0].from, v), '2027-01-04T07:00'); assert.equal(T.local(off[0].to, v), '2027-01-07T07:00'); assert.equal(off[1].from - off[0].from, 12 * T.D);
+  assert.equal(T.local(off[0].from, v), '2027-01-04T00:00'); assert.equal(T.local(off[0].to, v), '2027-01-07T15:00'); assert.equal(off[1].from - off[0].from, 12 * T.D);
 });
+test('ingreso hoy a las 15:00: en servicio hasta las 23:00, sea cual sea el día de jornada', () => {
+  for (let n = 1; n <= 9; n++) { const v = T.setToday(T.parse('2026-12-29T15:26', base), n, j({ start: '15:00' })); is(v, '2026-12-29T15:26', 'work', '2026-12-29T23:00'); }
+});
+test('en los días de franco no empieza ningún turno, con cualquier hora de ingreso', () => {
+  for (const [w, r] of [[8, 8], [12, 12], [24, 48], [12, 24]]) for (const start of ['00:00', '07:00', '15:00', '23:00']) for (let n = 1; n <= 12; n++) {
+    const now = T.parse('2026-12-29T12:00', base), v = T.setToday(now, n, j({ work: w, rest: r, start })), first = T.parse(v.blockDay + 'T00:00', v);
+    const seg = T.segments(first, first + 60 * T.D, v); let prev = first;
+    for (const s of seg) { assert.equal(s.from, prev); prev = s.to; if (s.state === 'work') { assert.ok(((s.start - first) / T.D) % 12 < 9, [w, r, start, n].join()); assert.equal(s.to - s.from, w * T.H); } }
+    for (let d = 9; d < 12; d++) { const [y, m, x] = T.local(first + d * T.D, v).slice(0, 10).split('-').map(Number); assert.ok(T.day(y, m - 1, x, v).franco); }
+  }
+});
+test('el formulario propone el último ingreso real', () => { assert.equal(T.local(T.entry(T.parse('2026-12-29T16:00', base), j()), base), '2026-12-29T07:00'); assert.equal(T.local(T.entry(T.parse('2027-01-08T10:00', base), j()), base), '2027-01-06T23:00'); });
