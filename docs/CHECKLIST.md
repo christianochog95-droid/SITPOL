@@ -46,9 +46,17 @@ La etapa 1 está en commits propios. Para retirarla de la BETA: `git revert <com
 ## Pruebas
 `node --test pruebas/*.test.js`
 
-## Paso a la versión oficial (preparado, sin publicar)
+## Versión oficial v3.5 (publicada el 29/12/2026 con autorización)
 - [x] Generador `herramientas/generar-oficial.js`: crea la oficial desde la BETA aprobada
 - [x] Sin textos de prueba, cuenta, registro, IA ni consulta automática de calles (siguen en BETA)
 - [x] Conserva las funciones de la oficial v1.1 y su medición de visitas
-- [ ] Autorización para publicar en el enlace oficial
-- [ ] Al publicar: actualizar la huella en `pruebas/oficial.test.js`; retorno disponible en el commit `87d58de`
+- [x] Autorización y publicación en el enlace oficial
+- [x] Huella actualizada en `pruebas/oficial.test.js`; retorno disponible en el commit `87d58de`
+
+## SITPOL PRO (modelo aprobado, sin cobros activos)
+- [x] Básico gratis y sin cuenta; PRO a USD 1,99 por 30 días, prepago y sin renovación automática
+- [ ] Medir uso y retorno de la versión gratuita durante 1 o 2 meses
+- [ ] Seguridad del Worker y apertura del registro
+- [ ] Subir el tope general de IA (300 al mes para todos)
+- [ ] RUC, comprobantes y consulta institucional (a cargo del titular)
+- [ ] Medio de cobro y confirmación automática del pago, con autorización aparte
