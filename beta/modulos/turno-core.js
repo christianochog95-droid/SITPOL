@@ -1,0 +1,104 @@
+/* SITPOL · Mi Turno · cálculo puro, sin DOM ni red. Desarrollado por 8G */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.TurnoCore = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const H = 3600000, D = 24 * H, MAX_HOURS = 168;
+  const ZONES = { continental: -5, galapagos: -6 };
+  const offset = c => (ZONES[c && c.zone] ?? -5) * H;
+
+  // 'AAAA-MM-DDTHH:MM' (hora local de Ecuador) -> milisegundos. NaN si la fecha no existe.
+  function parse(text, c) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(text || '');
+    if (!m) return NaN;
+    const [y, mo, d, h, mi] = m.slice(1).map(Number);
+    const utc = Date.UTC(y, mo - 1, d, h, mi), back = new Date(utc);
+    if (back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d || h > 23 || mi > 59) return NaN;
+    return utc - offset(c);
+  }
+  const local = (ms, c) => new Date(ms + offset(c)).toISOString().slice(0, 16);
+
+  function exceptions(c) {
+    return (c.exceptions || [])
+      .map(x => ({ ...x, a: parse(x.from, c), b: parse(x.to, c) }))
+      .filter(x => x.b > x.a).sort((p, q) => p.a - q.a);
+  }
+  function validate(c) {
+    const w = Number(c && c.work), r = Number(c && c.rest);
+    if (!(w > 0 && w <= MAX_HOURS && r > 0 && r <= MAX_HOURS)) return 'Las horas deben estar entre 0,25 y 168.';
+    if (!Number.isFinite(parse(c.day + 'T' + c.start, c))) return 'Revisa la fecha y la hora de ingreso.';
+    return '';
+  }
+  function validateException(c, x) {
+    const a = parse(x.from, c), b = parse(x.to, c);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return 'Completa el inicio y el fin.';
+    if (b <= a) return 'El fin debe ser posterior al inicio.';
+    if (exceptions(c).some(y => y.id !== x.id && a < y.b && b > y.a)) return 'Se cruza con otro período registrado.';
+    return '';
+  }
+
+  // Estado en el instante t. Siempre a partir de la hora real: nunca descuenta de forma acumulada.
+  function at(t, c) {
+    if (validate(c)) return null;
+    const w = c.work * H, r = c.rest * H, ex = exceptions(c);
+    const inside = ex.find(x => t >= x.a && t < x.b);
+    if (inside) return { state: 'off', type: inside.type, start: inside.a, next: inside.b };
+    let origin = parse(c.day + 'T' + c.start, c), floor = -Infinity;
+    for (const x of ex) if (x.b <= t) {
+      floor = x.b;
+      if (x.resume === 'restart' && x.b > origin) origin = x.b;
+    }
+    const upcoming = ex.find(x => x.a > t), cap = upcoming ? upcoming.a : Infinity;
+    if (t < origin) return { state: 'waiting', start: null, next: Math.min(origin, cap) };
+    const p = (t - origin) % (w + r), working = p < w;
+    const start = working ? t - p : t - p + w, end = working ? start + w : start + r;
+    return { state: working ? 'work' : 'rest', start: Math.max(start, floor), next: Math.min(end, cap) };
+  }
+
+  function segments(from, to, c) {
+    const out = []; let t = from;
+    while (t < to && out.length < 5000) {
+      const s = at(t, c); if (!s) break;
+      out.push({ state: s.state, type: s.type, start: s.start, from: t, to: Math.min(s.next, to), next: s.next });
+      t = s.next;
+    }
+    return out;
+  }
+  function day(y, m, d, c) {
+    const a = Date.UTC(y, m, d) - offset(c), parts = segments(a, a + D, c);
+    const sum = k => parts.filter(s => s.state === k).reduce((n, s) => n + s.to - s.from, 0) / H;
+    return { parts, work: sum('work'), rest: sum('rest'), off: sum('off') };
+  }
+  function nextWork(t, c) {
+    for (let i = 0; i < 1000; i++) { const s = at(t, c); if (!s) return null; t = s.next; const n = at(t, c); if (n && n.state === 'work') return t; }
+    return null;
+  }
+
+  // Aviso que corresponde ahora (el más próximo), aunque el teléfono haya pausado la página en el minuto exacto.
+  function dueAlert(now, c, marks = [60, 30, 15]) {
+    const s = at(now, c); if (!s) return null;
+    const n = at(s.next, c); if (!n) return null;
+    const kind = s.state === 'work' ? 'salida' : n.state === 'work' ? 'ingreso' : '';
+    if (!kind) return null;
+    const left = (s.next - now) / 60000, mark = [...marks].sort((a, b) => a - b).find(m => left <= m);
+    return mark ? { key: s.next + ':' + mark, kind, minutes: Math.max(1, Math.ceil(left)) } : null;
+  }
+
+  const icsDate = ms => new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g, '');
+  function ics(now, days, c) {
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//8G//SITPOL Mi Turno//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    let count = 0;
+    for (const s of segments(now, now + days * D, c)) {
+      if (s.state !== 'work' || s.from !== s.start) continue; // omite el turno ya iniciado
+      count++;
+      L.push('BEGIN:VEVENT', 'UID:turno-' + s.start + '@sitpol8g', 'DTSTAMP:' + icsDate(now), 'DTSTART:' + icsDate(s.start), 'DTEND:' + icsDate(s.next), 'SUMMARY:Turno');
+      for (const m of [60, 30, 15]) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Turno', 'TRIGGER:-PT' + m + 'M', 'END:VALARM');
+      L.push('END:VEVENT');
+    }
+    L.push('END:VCALENDAR');
+    return { text: L.join('\r\n') + '\r\n', count };
+  }
+  return { H, D, parse, local, validate, validateException, exceptions, at, segments, day, nextWork, dueAlert, ics };
+});

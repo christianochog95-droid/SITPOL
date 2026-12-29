@@ -1,0 +1,42 @@
+# SITPOL · Checklist de desarrollo
+
+Desarrollado por 8G · Actualizado: 29/12/2026 · Rama: `desarrollo`
+
+## Reglas
+- La versión oficial (`/index.html`) no se modifica sin autorización. `pruebas/oficial.test.js` falla si cambia.
+- `main` publica de inmediato la oficial y la BETA. Todo cambio se prepara en `desarrollo`.
+- Sin claves, datos policiales reales ni código del Worker en este repositorio, que es público.
+
+## Etapa 1 · BETA v3.1 (preparada, sin publicar)
+- [x] Rama de desarrollo y pruebas automáticas
+- [x] Inicio con turno en vivo y accesos a ubicación, cámara y extractos
+- [x] Barra de navegación inferior en teléfono; cuenta debajo de las herramientas
+- [x] Mi Turno: 8×8, 12×12, 24×48 y horas propias; continental y Galápagos
+- [x] Francos, vacaciones y permisos con inicio, fin e historial
+- [x] Calendario mensual y detalle por día
+- [x] Avisos 60/30/15 minutos de ingreso y salida, con la app abierta
+- [x] Exportación de 30 días al calendario del teléfono
+- [x] Borrador del extracto en el teléfono: opcional, 24 horas, sin fotografías
+- [ ] Prueba en Android y iPhone reales
+- [ ] Autorización para publicar en BETA
+
+## Etapa 2
+- [ ] Instalación como app limitada a `/SITPOL/beta/`
+- [ ] Medición de la BETA sin ubicación, nombres ni datos operativos
+- [ ] Notificaciones en Android mediante service worker
+
+## Etapa 3
+- [ ] Revisión del Worker y de D1
+- [ ] Política de seguridad de contenido y más controles antes de enviar texto a IA
+- [ ] Pruebas de IA, calles y correo con cuenta de prueba
+
+## Etapa 4
+- [ ] Calculadora de antigüedad y vacaciones
+- [ ] Bitácora local
+- [ ] Biblioteca jurídica con fuentes oficiales y vigencia
+
+## Cómo volver atrás
+La etapa 1 está en commits propios. Para retirarla de la BETA: `git revert <commit>`; la oficial no se ve afectada.
+
+## Pruebas
+`node --test pruebas/*.test.js`

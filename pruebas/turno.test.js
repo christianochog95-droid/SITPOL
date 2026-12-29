@@ -1,0 +1,29 @@
+const test = require('node:test'), assert = require('node:assert');
+const T = require('../beta/modulos/turno-core.js');
+const base = { work: 8, rest: 8, day: '2026-12-29', start: '07:00', zone: 'continental', exceptions: [] };
+const c = o => ({ ...base, ...o }), ex = (from, to, resume = 'phase') => ({ id: from, type: 'franco', from, to, resume });
+const is = (cfg, when, state, next) => { const s = T.at(T.parse(when, cfg), cfg); assert.equal(s.state, state, when); if (next) assert.equal(T.local(s.next, cfg), next, when); };
+
+test('8x8: límites exactos y cruce de medianoche', () => {
+  is(base, '2026-12-29T06:59', 'waiting', '2026-12-29T07:00'); is(base, '2026-12-29T07:00', 'work', '2026-12-29T15:00');
+  is(base, '2026-12-29T14:59', 'work', '2026-12-29T15:00'); is(base, '2026-12-29T15:00', 'rest', '2026-12-29T23:00'); is(base, '2026-12-29T23:00', 'work', '2026-12-30T07:00');
+});
+test('fin de año', () => is(base, '2027-01-01T00:00', 'work', '2027-01-01T07:00'));
+test('12x12 y 24x48', () => { is(c({ work: 12, rest: 12 }), '2026-12-29T19:00', 'rest', '2026-12-30T07:00'); is(c({ work: 24, rest: 48 }), '2027-01-01T07:00', 'work', '2027-01-02T07:00'); });
+test('29 de febrero de 2028 existe y 30 de febrero no', () => { assert.ok(T.parse('2028-02-29T07:00', base)); assert.ok(Number.isNaN(T.parse('2028-02-30T07:00', base))); });
+test('duraciones y fechas inválidas', () => { for (const o of [{ work: 0 }, { rest: -1 }, { work: 'x' }, { work: 169 }, { day: '' }]) { assert.ok(T.validate(c(o))); assert.equal(T.at(Date.now(), c(o)), null); } });
+test('vacaciones futuras no alteran el turno actual', () => {
+  const v = c({ exceptions: [ex('2027-01-05T07:00', '2027-01-10T07:00', 'restart')] });
+  is(v, '2026-12-29T08:00', 'work', '2026-12-29T15:00'); is(v, '2027-01-07T12:00', 'off', '2027-01-10T07:00'); is(v, '2027-01-10T07:00', 'work', '2027-01-10T15:00');
+});
+test('continuar la fase equivale al ciclo original', () => { const v = c({ exceptions: [ex('2027-01-05T09:00', '2027-01-06T10:00')] }); for (const t of ['2027-01-06T10:00', '2027-01-20T13:00']) assert.equal(T.at(T.parse(t, v), v).state, T.at(T.parse(t, base), base).state); });
+test('un franco corta el servicio en curso', () => is(c({ exceptions: [ex('2026-12-29T10:00', '2026-12-29T12:00')] }), '2026-12-29T08:00', 'work', '2026-12-29T10:00'));
+test('rechaza períodos cruzados o invertidos', () => { const v = c({ exceptions: [ex('2027-01-05T07:00', '2027-01-10T07:00')] }); assert.ok(T.validateException(v, ex('2027-01-09T07:00', '2027-01-12T07:00'))); assert.ok(T.validateException(v, ex('2027-01-12T07:00', '2027-01-11T07:00'))); assert.equal(T.validateException(v, ex('2027-01-10T07:00', '2027-01-11T07:00')), ''); });
+test('cada día del calendario suma 24 horas', () => { const v = c({ work: 7.5, rest: 9.25, exceptions: [ex('2027-01-05T09:00', '2027-01-06T10:00', 'restart')] }); for (let d = 1; d <= 31; d++) { const x = T.day(2027, 0, d, v); assert.ok(Math.abs(x.work + x.rest + x.off - 24) < 1e-9); } });
+test('Galápagos: misma hora local, una hora después', () => { const g = c({ zone: 'galapagos' }); assert.equal(T.parse('2026-12-29T07:00', g) - T.parse('2026-12-29T07:00', base), T.H); is(g, '2026-12-29T07:00', 'work', '2026-12-29T15:00'); });
+test('avisos de ingreso y salida, sin repetir ni perderse tras una pausa', () => {
+  const a = w => T.dueAlert(T.parse(w, base), base);
+  assert.equal(a('2026-12-29T13:59'), null); assert.equal(a('2026-12-29T14:00').kind, 'salida'); assert.equal(a('2026-12-29T22:00').kind, 'ingreso');
+  assert.equal(a('2026-12-29T22:37').minutes, 23); assert.equal(a('2026-12-29T22:37').key, a('2026-12-29T22:40').key); assert.notEqual(a('2026-12-29T22:40').key, a('2026-12-29T22:45').key);
+});
+test('exportación al calendario', () => { const r = T.ics(T.parse('2026-12-29T08:00', base), 2, base); assert.equal(r.count, 2 + 1); assert.match(r.text, /DTSTART:20261230T040000Z\r\nDTEND:20261230T120000Z/); assert.equal((r.text.match(/BEGIN:VALARM/g) || []).length, r.count * 3); });
