@@ -45,3 +45,10 @@ La etapa 1 está en commits propios. Para retirarla de la BETA: `git revert <com
 
 ## Pruebas
 `node --test pruebas/*.test.js`
+
+## Paso a la versión oficial (preparado, sin publicar)
+- [x] Generador `herramientas/generar-oficial.js`: crea la oficial desde la BETA aprobada
+- [x] Sin textos de prueba, cuenta, registro, IA ni consulta automática de calles (siguen en BETA)
+- [x] Conserva las funciones de la oficial v1.1 y su medición de visitas
+- [ ] Autorización para publicar en el enlace oficial
+- [ ] Al publicar: actualizar la huella en `pruebas/oficial.test.js`; retorno disponible en el commit `87d58de`

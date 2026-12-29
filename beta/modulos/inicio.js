@@ -6,7 +6,7 @@
     showModule(b.dataset.go);
     if (b.dataset.run) el(b.dataset.run).click();
   }));
-  el('openAccount').onclick = () => { el('accountDetails').open = true; el('sitpolAccount').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+  if (el('openAccount')) el('openAccount').onclick = () => { el('accountDetails').open = true; el('sitpolAccount').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
 
   // Borrador: desactivado por defecto; texto solamente, sin fotografías; caduca a las 24 horas.
   const KEY = 'sitpol-beta-borrador-v1', ON = 'sitpol-beta-borrador-activo', TTL = 24 * 3600000;
