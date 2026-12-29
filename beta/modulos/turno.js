@@ -92,13 +92,18 @@
   function save(message) { const ok = store.set(KEY, cfg); lastNext = null; render(); exceptions(); say(ok ? message : 'No se pudo guardar en este navegador. El horario se perderá al cerrar.'); }
   function say(t) { el('turnoNotice').textContent = t; }
 
+  // Con la app instalada o el navegador en segundo plano, Android muestra el aviso mediante el service worker.
+  async function notify(body) {
+    if (window.Notification?.permission !== 'granted') return;
+    try { const r = await navigator.serviceWorker?.getRegistration(); if (r?.active) return await r.showNotification('SITPOL · Mi Turno', { body, tag: 'sitpol-turno', renotify: true, icon: 'iconos/icono-192.png' }); new Notification('SITPOL · Mi Turno', { body }); } catch { /* queda el aviso en pantalla */ }
+  }
   function alertNow(now) {
     if (!el('turnoAlerts').checked) return;
     const a = C.dueAlert(now, cfg); if (!a || store.get(ALERT + '-ultimo') === a.key) return;
     store.set(ALERT + '-ultimo', a.key);
     const text = `Faltan ${a.minutes} min para tu ${a.kind === 'ingreso' ? 'ingreso al servicio' : a.toOff ? 'salida' : 'salida al descanso'}.`;
     const bar = el('turnoAlertBar'); bar.querySelector('span').textContent = text; bar.hidden = false; navigator.vibrate?.([200, 100, 200]);
-    try { if (window.Notification?.permission === 'granted') new Notification('SITPOL · Mi Turno', { body: text }); } catch { /* Chrome para Android exige service worker: queda el aviso en pantalla */ }
+    notify(text);
   }
 
   let shown = '';

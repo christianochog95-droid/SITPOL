@@ -26,9 +26,10 @@ Desarrollado por 8G · Actualizado: 29/12/2026 · Rama: `desarrollo`
 - [x] Autorización y publicación en BETA; oficial comprobada sin cambios
 
 ## Etapa 2
-- [ ] Instalación como app limitada a `/SITPOL/beta/`
+- [x] BETA v3.6: instalación como app limitada a `/SITPOL/beta/`, uso sin internet y accesos directos
 - [ ] Medición de la BETA sin ubicación, nombres ni datos operativos
-- [ ] Notificaciones en Android mediante service worker
+- [x] Avisos de Mi Turno mediante service worker (falta comprobar en Android real)
+- [ ] Probar la instalación en Android e iPhone y llevarla a la oficial con autorización
 
 ## Etapa 3
 - [ ] Revisión del Worker y de D1

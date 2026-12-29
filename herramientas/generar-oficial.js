@@ -3,7 +3,7 @@
    Retira cuenta, registro, IA, consulta automática de calles y Firebase: hoy solo funcionan con el correo de prueba. */
 'use strict';
 const fs = require('fs'), path = require('path');
-const root = path.join(__dirname, '..'), VERSION = '3.5';
+const root = path.join(__dirname, '..');
 
 function generate() {
   let s = fs.readFileSync(path.join(root, 'beta/index.html'), 'utf8');
@@ -28,11 +28,15 @@ function generate() {
   one('Generar extracto · plantilla local (prueba)', 'Generar extracto');
   one('Dicta solo información ficticia. El navegador puede enviar audio a su proveedor de reconocimiento de voz. ¿Continuar?', 'El navegador puede enviar el audio a su proveedor de reconocimiento de voz. No dictes nombres, cédulas ni información reservada. ¿Continuar?');
   one('¿Compartir el texto ficticio revisado por WhatsApp?', '¿Compartir el texto revisado por WhatsApp? Verifica que sea un canal autorizado.');
-  one('SITPOL v3.5 beta · Prototipo de validación', 'SITPOL v' + VERSION);
+  const version = /SITPOL v([\d.]+) beta · Prototipo de validación/.exec(s)[1];
+  one('SITPOL v' + version + ' beta · Prototipo de validación', 'SITPOL v' + version);
   // Misma medición que ya tiene la oficial
   one('</script></body></html>', "</script>\n<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{\"token\": \"0b591a1120424e7e8be5f411531efb67\"}'></script><!-- End Cloudflare Web Analytics -->\n</body></html>");
-  const files = { 'index.html': s };
-  for (const f of fs.readdirSync(path.join(root, 'beta/modulos'))) files['modulos/' + f] = fs.readFileSync(path.join(root, 'beta/modulos', f), 'utf8').replaceAll('sitpol-beta-', 'sitpol-');
+  const clean = t => t.replaceAll('sitpol-beta-', 'sitpol-').replaceAll('SITPOL BETA', 'SITPOL');
+  const files = { 'index.html': clean(s) };
+  for (const f of ['sw.js', 'manifest.json']) files[f] = clean(fs.readFileSync(path.join(root, 'beta', f), 'utf8'));
+  for (const f of fs.readdirSync(path.join(root, 'beta/iconos'))) files['iconos/' + f] = fs.readFileSync(path.join(root, 'beta/iconos', f));
+  for (const f of fs.readdirSync(path.join(root, 'beta/modulos'))) files['modulos/' + f] = clean(fs.readFileSync(path.join(root, 'beta/modulos', f), 'utf8'));
   return files;
 }
 module.exports = { generate };
