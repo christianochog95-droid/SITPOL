@@ -7,7 +7,7 @@ Desarrollado por 8G · Actualizado: 29/12/2026 · Rama: `desarrollo`
 - `main` publica de inmediato la oficial y la BETA. Todo cambio se prepara en `desarrollo`.
 - Sin claves, datos policiales reales ni código del Worker en este repositorio, que es público.
 
-## Etapa 1 · BETA v3.1 (preparada, sin publicar)
+## Etapa 1 · BETA v3.1 (publicada el 29/12/2026)
 - [x] Rama de desarrollo y pruebas automáticas
 - [x] Inicio con turno en vivo y accesos a ubicación, cámara y extractos
 - [x] Barra de navegación inferior en teléfono; cuenta debajo de las herramientas
@@ -18,7 +18,7 @@ Desarrollado por 8G · Actualizado: 29/12/2026 · Rama: `desarrollo`
 - [x] Exportación de 30 días al calendario del teléfono
 - [x] Borrador del extracto en el teléfono: opcional, 24 horas, sin fotografías
 - [ ] Prueba en Android y iPhone reales
-- [ ] Autorización para publicar en BETA
+- [x] Autorización y publicación en BETA; oficial comprobada sin cambios
 
 ## Etapa 2
 - [ ] Instalación como app limitada a `/SITPOL/beta/`
