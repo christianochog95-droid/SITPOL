@@ -18,8 +18,8 @@ Desarrollado por 8G · Actualizado: 29/12/2026 · Rama: `desarrollo`
 - [x] Exportación de 30 días al calendario del teléfono
 - [x] Borrador del extracto en el teléfono: opcional, 24 horas, sin fotografías
 - [ ] Prueba en Android y iPhone reales
-- [x] BETA v3.2 (en `desarrollo`, sin publicar): sello fotográfico rediseñado y captura en mayor resolución
-- [x] BETA v3.2 (en `desarrollo`, sin publicar): jornada de 9 días y 3 de franco, configurable y repetida automáticamente
+- [x] BETA v3.2 (publicada el 29/12/2026): sello fotográfico rediseñado y captura en mayor resolución
+- [x] BETA v3.2 (publicada el 29/12/2026): jornada de 9 días y 3 de franco, configurable y repetida automáticamente
 - [x] Autorización y publicación en BETA; oficial comprobada sin cambios
 
 ## Etapa 2
