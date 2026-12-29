@@ -8,7 +8,7 @@
   const STATE = { work: 'En servicio', rest: 'En descanso', waiting: 'Fuera de servicio', off: 'Ciclo suspendido' };
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   const pad = n => String(n).padStart(2, '0');
-  const KEYS = ['work', 'rest', 'day', 'start', 'zone', 'daysOn', 'daysOff'];
+  const KEYS = ['work', 'rest', 'day', 'start', 'zone', 'daysOn', 'daysOff', 'turno1', 'ret'];
   let cfg = store.get(KEY); const old = !!cfg && cfg.daysOff === undefined; cfg = C.upgrade(cfg); if (cfg && C.validate(cfg)) cfg = null; if (cfg && old) store.set(KEY, cfg);
   let view = null, picked = null, lastNext = null;
 
@@ -48,8 +48,11 @@
     for (let i = 1; i <= cfg.daysOn; i++) list.push(opt(i, `Día ${i} de ${cfg.daysOn} de jornada`));
     for (let i = 1; i <= cfg.daysOff; i++) list.push(opt(cfg.daysOn + i, `Franco, día ${i} de ${cfg.daysOff}`));
     sel.replaceChildren(...list); sel.value = String(w.kind === 'franco' ? cfg.daysOn + w.n : w.n);
-    let t = now, a = null; for (let i = 0; i < 400 && !a; i++) { const s = C.at(t, cfg); if (!s) break; if (s.auto) a = { from: s.start, to: s.next }; t = s.next; }
+    const a = C.nextFranco(now, cfg), slots = C.slots(cfg), back = el('turnoReturn');
     el('turnoFranco').textContent = a ? (a.from <= now ? 'Tu franco termina: ' + when(a.to) : 'Próximo franco: ' + when(a.from) + ' · regresas ' + when(a.to)) : '';
+    el('turnoReturnBox').hidden = !a || slots.length < 2; if (!a) return;
+    const at = hour(a.to), hours = slots.includes(at) ? slots : [at, ...slots];
+    back.replaceChildren(...hours.map(h => opt(h, (slots.includes(h) ? slotName(slots.indexOf(h)) + ' · ' : 'Ingreso · ') + h))); back.value = at; back.dataset.block = a.block;
   }
   function calendar() {
     if (!cfg) return;
@@ -100,12 +103,18 @@
 
   let shown = '';
   function fill() {
-    const c = { daysOn: 9, daysOff: 3, ...(cfg || { work: 8, rest: 8, zone: 'continental', day: C.local(Date.now(), {}).slice(0, 10), start: '07:00' }) };
+    const c = { daysOn: 9, daysOff: 3, turno1: '07:00', ret: 'same', ...(cfg || { work: 8, rest: 8, zone: 'continental', day: C.local(Date.now(), {}).slice(0, 10), start: '07:00' }) };
     const e = cfg && C.entry(Date.now(), cfg); if (e) [c.day, c.start] = C.local(e, cfg).split('T');
-    for (const k of KEYS) el('turno_' + k).value = c[k]; shown = c.day + c.start; preview();
+    for (const k of KEYS) if (k !== 'ret') el('turno_' + k).value = c[k]; returnOptions(c.ret); shown = c.day + c.start; preview();
+  }
+  const slotName = i => (['Primer', 'Segundo', 'Tercer', 'Cuarto'][i] || 'Otro') + ' turno';
+  function returnOptions(value) {
+    const slots = C.slots({ work: Number(el('turno_work').value), turno1: el('turno_turno1').value }), opt = (v, t) => { const o = node('option', '', t); o.value = v; return o; };
+    const list = [opt('same', 'El mismo turno')]; if (slots.length > 1) { slots.slice(0, 10).forEach((h, i) => list.push(opt(String(i), slotName(i) + ' (' + h + ')'))); list.push(opt('next', 'Va rotando: el turno siguiente'), opt('prev', 'Va rotando: el turno anterior')); }
+    el('turno_ret').replaceChildren(...list); el('turno_ret').value = value; if (!el('turno_ret').value) el('turno_ret').value = 'same';
   }
   function draft() {
-    const c = { exceptions: cfg?.exceptions || [] }; for (const k of KEYS) c[k] = el('turno_' + k).value;
+    const c = { exceptions: cfg?.exceptions || [], returns: cfg?.returns || [] }; for (const k of KEYS) c[k] = el('turno_' + k).value;
     for (const k of ['work', 'rest', 'daysOn', 'daysOff']) c[k] = Number(c[k]);
     c.blockDay = cfg ? cfg.blockDay || cfg.day : c.day;
     if (cfg && c.day + c.start === shown) { c.day = cfg.day; c.start = cfg.start; } // sin cambios: conserva el ingreso original
@@ -117,9 +126,13 @@
     const saved = cfg; cfg = c; const text = when(s.next); cfg = saved;
     box.textContent = 'Con estos datos, ahora estás: ' + (s.state === 'work' ? 'EN SERVICIO hasta ' + text : s.state === 'rest' ? 'EN DESCANSO, ingresas ' + text : s.state === 'off' ? 'EN FRANCO, regresas ' + text : 'fuera de servicio, ingresas ' + text) + '.';
   }
-  document.querySelectorAll('[data-turno-preset]').forEach(b => b.onclick = () => { [el('turno_work').value, el('turno_rest').value] = b.dataset.turnoPreset.split('x'); preview(); });
-  el('turnoForm').addEventListener('input', preview); el('turnoConfig').addEventListener('toggle', () => { if (el('turnoConfig').open) fill(); });
+  document.querySelectorAll('[data-turno-preset]').forEach(b => b.onclick = () => { [el('turno_work').value, el('turno_rest').value] = b.dataset.turnoPreset.split('x'); returnOptions(el('turno_ret').value); preview(); });
+  el('turnoForm').addEventListener('input', e => { if (['turno_work', 'turno_turno1'].includes(e.target.id)) returnOptions(el('turno_ret').value); preview(); }); el('turnoConfig').addEventListener('toggle', () => { if (el('turnoConfig').open) fill(); });
   el('turnoToday').onchange = e => { cfg = C.setToday(Date.now(), Number(e.target.value), cfg); picked = null; fill(); save('Listo: calendario y francos recalculados.'); };
+  el('turnoReturn').onchange = e => {
+    const block = e.target.dataset.block, today = C.local(Date.now() - 30 * C.D, cfg).slice(0, 10);
+    cfg.returns = [...(cfg.returns || []).filter(r => r.block !== block && r.block > today), { block, hour: e.target.value }]; picked = null; save('Listo: regreso actualizado.');
+  };
   el('turnoForm').onsubmit = e => {
     e.preventDefault(); const c = draft();
     const bad = C.validate(c); if (bad) return say(bad);

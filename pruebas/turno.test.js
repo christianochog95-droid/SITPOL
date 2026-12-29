@@ -79,3 +79,25 @@ test('en los días de franco no empieza ningún turno, con cualquier hora de ing
   }
 });
 test('el formulario propone el último ingreso real', () => { assert.equal(T.local(T.entry(T.parse('2026-12-29T16:00', base), j()), base), '2026-12-29T07:00'); assert.equal(T.local(T.entry(T.parse('2027-01-08T10:00', base), j()), base), '2027-01-06T23:00'); });
+const backs = (v, n = 5) => { let t = T.parse('2026-12-29T16:00', v); return Array.from({ length: n }, () => { const f = T.nextFranco(t, v); assert.equal(T.at(f.to, v).state, 'work'); assert.equal(T.at(f.to - 60000, v).state, 'off'); t = f.to; return T.local(f.to, v).slice(5).replace('T', ' '); }); };
+test('regreso del franco: mismo turno, turno fijo y rotación', () => {
+  assert.deepEqual(T.slots(j()), ['07:00', '15:00', '23:00']); assert.deepEqual(T.slots(j({ work: 12 })), ['07:00', '19:00']);
+  const v = o => j({ start: '15:00', ...o });
+  assert.deepEqual(backs(v(), 3), ['01-10 15:00', '01-22 15:00', '02-03 15:00']);
+  assert.deepEqual(backs(v({ ret: '0' }), 2), ['01-10 07:00', '01-22 07:00']); assert.deepEqual(backs(v({ ret: '2' }), 2), ['01-10 23:00', '01-22 23:00']);
+  assert.deepEqual(backs(v({ ret: 'next' })), ['01-10 23:00', '01-22 07:00', '02-03 15:00', '02-15 23:00', '02-27 07:00']);
+  assert.deepEqual(backs(v({ ret: 'prev' }), 3), ['01-10 07:00', '01-22 23:00', '02-03 15:00']);
+});
+test('cambiar solo el próximo regreso', () => {
+  const r = { returns: [{ block: '2027-01-10', hour: '07:00' }] };
+  assert.deepEqual(backs(j({ start: '15:00', ret: '1', ...r }), 3), ['01-10 07:00', '01-22 15:00', '02-03 15:00']);
+  assert.deepEqual(backs(j({ start: '15:00', ret: 'next', ...r }), 3), ['01-10 07:00', '01-22 15:00', '02-03 23:00']);
+  is(j({ start: '15:00', ...r }), '2026-12-29T16:00', 'work', '2026-12-29T23:00');
+});
+test('con cualquier regla de regreso no hay huecos ni ingresos en franco', () => {
+  for (const [w, r] of [[8, 8], [12, 12], [8, 16]]) for (const start of ['07:00', '15:00', '23:00']) for (const ret of ['same', 'next', 'prev', '0', '1']) {
+    const v = j({ work: w, rest: r, start, ret }), a = T.parse('2026-12-29T00:00', v); let prev = a;
+    for (const s of T.segments(a, a + 90 * T.D, v)) { assert.equal(s.from, prev); prev = s.to; if (s.state === 'work') { assert.ok(((s.start - a) / T.D) % 12 < 9); if (s.to < a + 90 * T.D) assert.equal(s.to - s.from, w * T.H); } }
+    assert.equal(prev, a + 90 * T.D);
+  }
+});

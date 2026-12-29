@@ -52,16 +52,49 @@
     const cycle = (Number(c.work) + Number(c.rest)) * H, { on, off } = blocks(c), known = parse(c.day + 'T' + c.start, c), P = (on + off) * D;
     let last = null; for (const x of exceptions(c)) if (x.b <= t && x.resume === 'restart' && x.b > known) last = x.b;
     if (!off) return { origin: last ?? known };
-    const first = last === null ? parse((c.blockDay || c.day) + 'T00:00', c) : midnight(last, c);
-    return { first, P, cycle, phase: mod(mod((last ?? known) - first, P), cycle) };
+    const known0 = last ?? known, first = last === null ? parse((c.blockDay || c.day) + 'T00:00', c) : midnight(last, c);
+    return { first, P, cycle, k0: Math.floor((known0 - first) / P), phase: mod(mod(known0 - first, P), cycle) };
+  }
+  // Horas de ingreso de cada turno del día: 8 h -> 07:00, 15:00 y 23:00 si el primero empieza a las 07:00.
+  function slots(c) {
+    const w = Number(c.work), n = 24 / w; if (!Number.isInteger(n)) return [];
+    const [h, m] = (c.turno1 || '07:00').split(':').map(Number);
+    return Array.from({ length: n }, (_, i) => { const x = (h * 60 + m + i * w * 60) % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); });
+  }
+  const hourMs = v => { const [h, m] = v.split(':').map(Number); return (h * 60 + m) * 60000; };
+  // Primer ingreso de la jornada k, medido desde las 00:00 de su primer día.
+  function phaseOf(k, b, c) {
+    let phase = b.phase; if (k <= b.k0) return phase;
+    const s = slots(c).map(hourMs), rule = c.ret || 'same', step = rule === 'next' ? 1 : rule === 'prev' ? -1 : 0;
+    for (let i = b.k0 + 1; i <= k; i++) {
+      const own = (c.returns || []).find(r => r.block === local(b.first + i * b.P, c).slice(0, 10));
+      if (own) phase = hourMs(own.hour);
+      else if (/^\d$/.test(rule) && s[rule] !== undefined) phase = s[rule];
+      else if (step && s.length > 1) {
+        const near = s.reduce((best, v, j) => { const gap = x => Math.min(mod(x - phase, D), mod(phase - x, D)); return gap(v) < gap(s[best]) ? j : best; }, 0);
+        phase = s[mod(near + step, s.length)];
+      }
+    }
+    return phase;
+  }
+  // Próximo franco automático y jornada a la que se regresa.
+  function nextFranco(t, c) {
+    for (let i = 0; i < 400; i++) {
+      const s = at(t, c); if (!s) return null;
+      if (s.auto) { const b = base(t, c), k = Math.floor((s.start - b.first) / b.P) + 1; const B = b.first + k * b.P; return { from: s.start, to: B + phaseOf(k, b, c), block: local(B, c).slice(0, 10) }; }
+      t = s.next;
+    }
+    return null;
   }
   // Se trabajan los ingresos que caen en los días de jornada; en los días de franco no hay ingresos.
   function inBlocks(t, c) {
-    const { first, P, cycle, phase } = base(t, c), { on, off } = blocks(c), w = c.work * H;
-    if (t < first + phase) return t < first ? { state: 'waiting', start: null, next: first + phase } : { state: 'rest', start: first, next: first + phase };
-    let B = t - mod(t - first, P); if (t < B + phase && phase < D) B -= P;
+    const b = base(t, c), { first, P, cycle } = b, { on } = blocks(c), w = c.work * H, p0 = phaseOf(0, b, c);
+    if (t < first + p0) return t < first ? { state: 'waiting', start: null, next: first + p0 } : { state: 'rest', start: first, next: first + p0 };
+    let k = Math.floor((t - first) / P), phase = phaseOf(k, b, c);
+    if (k > 0 && t < first + k * P + phase && phase < D) phase = phaseOf(--k, b, c);
+    const B = first + k * P, after = phaseOf(k + 1, b, c);
     const limit = B + on * D, count = Math.max(0, Math.ceil((limit - B - phase) / cycle)), i = Math.floor((t - B - phase) / cycle);
-    const lastEnd = count ? B + phase + (count - 1) * cycle + w : B, franco = Math.max(limit, lastEnd), back = phase < D ? B + P + phase : B + P;
+    const lastEnd = count ? B + phase + (count - 1) * cycle + w : B, franco = Math.max(limit, lastEnd), back = after < D ? B + P + after : B + P;
     if (t >= franco) return { state: 'off', type: 'franco', auto: true, start: franco, next: back };
     if (i < 0) return { state: 'rest', start: B, next: Math.min(B + phase, franco) };
     const entry = B + phase + i * cycle;
@@ -83,6 +116,7 @@
   function setToday(t, n, c) {
     const past = exceptions(c).filter(x => x.b <= t && x.resume === 'restart').pop(), out = { ...c };
     if (past) { [out.day, out.start] = past.to.split('T'); out.exceptions = c.exceptions.map(x => parse(x.to, c) <= t ? { ...x, resume: 'phase' } : x); }
+    out.returns = [];
     out.blockDay = local(midnight(t, out) - (n - 1) * D, out).slice(0, 10);
     return out;
   }
@@ -156,5 +190,5 @@
     L.push('END:VCALENDAR');
     return { text: L.join('\r\n') + '\r\n', count };
   }
-  return { H, D, parse, local, validate, validateException, exceptions, at, workday, setToday, upgrade, segments, day, nextWork, entry, dueAlert, ics };
+  return { H, D, parse, local, validate, validateException, exceptions, at, workday, setToday, upgrade, segments, day, nextWork, entry, slots, nextFranco, dueAlert, ics };
 });

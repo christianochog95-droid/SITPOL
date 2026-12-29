@@ -18,6 +18,7 @@ Desarrollado por 8G · Actualizado: 29/12/2026 · Rama: `desarrollo`
 - [x] Exportación de 30 días al calendario del teléfono
 - [x] Borrador del extracto en el teléfono: opcional, 24 horas, sin fotografías
 - [ ] Prueba en Android y iPhone reales (Android: cámara y Mi Turno en curso)
+- [x] BETA v3.5 (publicada el 29/12/2026): turno de regreso del franco configurable (mismo, fijo o rotativo) y ajuste del próximo regreso
 - [x] BETA v3.4 (publicada el 29/12/2026): turno y jornada independientes, vista previa al configurar, francos por fecha de calendario
 - [x] BETA v3.3 (publicada el 29/12/2026): los horarios guardados reciben 9 y 3 automáticamente; selector del día de jornada
 - [x] BETA v3.2 (publicada el 29/12/2026): sello fotográfico rediseñado y captura en mayor resolución
