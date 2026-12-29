@@ -1,0 +1,22 @@
+{
+  "id": "./",
+  "name": "SITPOL",
+  "short_name": "SITPOL",
+  "description": "Jurisdicción, foto con GPS, extractos y Mi Turno. Desarrollado por 8G.",
+  "lang": "es-EC",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#102941",
+  "theme_color": "#102941",
+  "icons": [
+    { "src": "iconos/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/icono-mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Mi Turno", "url": "./#turno", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192" }] },
+    { "name": "Foto con GPS", "url": "./#camera", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192" }] },
+    { "name": "¿Dónde estoy?", "url": "./#territory", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192" }] }
+  ]
+}
