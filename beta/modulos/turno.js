@@ -8,6 +8,7 @@
   const STATE = { work: 'En servicio', rest: 'En descanso', waiting: 'Aún no inicia', off: 'Ciclo suspendido' };
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   const pad = n => String(n).padStart(2, '0');
+  const KEYS = ['work', 'rest', 'day', 'start', 'zone', 'daysOn', 'daysOff'];
   let cfg = store.get(KEY); if (cfg && C.validate(cfg)) cfg = null;
   let view = null, picked = null, lastNext = null;
 
@@ -30,8 +31,9 @@
     const fraction = s.start === null ? 1 : (s.next - now) / (s.next - s.start);
     const dial = el('turnoDial'); dial.dataset.state = s.state; dial.style.setProperty('--angle', Math.max(0, Math.min(1, fraction)) * 360 + 'deg');
     el('turnoState').textContent = label; el('turnoClock').textContent = clock(s.next - now); el('turnoNext').textContent = next;
-    el('turnoMode').textContent = 'Modalidad ' + cfg.work + ' × ' + cfg.rest;
-    el('homeTurno').dataset.state = s.state; el('homeTurnoState').textContent = label; el('homeTurnoClock').textContent = clock(s.next - now); el('homeTurnoNext').textContent = next;
+    const w = C.workday(now, cfg), day = w ? (w.kind === 'franco' ? 'Franco: día ' : 'Jornada: día ') + w.n + ' de ' + w.of : '';
+    el('turnoMode').textContent = [day, 'Turnos de ' + cfg.work + ' × ' + cfg.rest].filter(Boolean).join(' · ');
+    el('homeTurno').dataset.state = s.state; el('homeTurnoState').textContent = [label, day].filter(Boolean).join(' · '); el('homeTurnoClock').textContent = clock(s.next - now); el('homeTurnoNext').textContent = next;
     if (lastNext !== s.next) { lastNext = s.next; events(now); calendar(); }
     alertNow(now);
   }
@@ -53,7 +55,7 @@
       const info = C.day(y, m, d, cfg), id = `${y}-${pad(m + 1)}-${pad(d)}`, b = node('button', 'turno-day'); sum += info.work;
       b.type = 'button'; b.dataset.kind = info.off >= 12 ? 'off' : info.work ? 'work' : info.rest ? 'rest' : 'none';
       if (id === today) b.setAttribute('aria-current', 'date'); b.setAttribute('aria-pressed', String(id === picked));
-      const text = info.work ? +info.work.toFixed(1) + ' h' : info.off >= 12 ? 'Libre' : info.rest ? '0 h' : '–';
+      const text = info.work ? +info.work.toFixed(1) + ' h' : info.off >= 12 ? (info.parts.some(p => p.type === 'franco') ? 'Franco' : 'Libre') : info.rest ? '0 h' : '–';
       b.append(node('b', '', d), node('small', '', text)); b.setAttribute('aria-label', `${d}: ${info.work ? +info.work.toFixed(1) + ' horas de servicio' : 'sin servicio'}`);
       b.onclick = () => { picked = id; calendar(); }; cells.push(b);
     }
@@ -66,10 +68,10 @@
   }
   function exceptions() {
     const list = el('turnoExList'), items = (cfg?.exceptions || []).slice().sort((a, b) => b.from.localeCompare(a.from));
-    if (!items.length) { list.replaceChildren(node('li', 'muted', 'Sin francos ni vacaciones registrados.')); return; }
+    if (!items.length) { list.replaceChildren(node('li', 'muted', 'Sin períodos registrados.')); return; }
     list.replaceChildren(...items.map(x => {
       const li = node('li'), info = node('span'), past = C.parse(x.to, cfg) <= Date.now(), show = v => v.slice(8, 10) + '/' + v.slice(5, 7) + '/' + v.slice(0, 4) + ' ' + v.slice(11);
-      info.append(node('strong', '', TYPES[x.type] + (past ? ' · finalizado' : '')), node('small', '', show(x.from) + ' a ' + show(x.to) + ' · ' + (x.resume === 'restart' ? 'reinicia con servicio' : 'continúa el ciclo')));
+      info.append(node('strong', '', TYPES[x.type] + (past ? ' · finalizado' : '')), node('small', '', show(x.from) + ' a ' + show(x.to) + ' · ' + (x.resume === 'restart' ? 'empieza jornada nueva' : 'continúa la jornada')));
       const del = node('button', '', 'Quitar'); del.type = 'button';
       del.onclick = () => { if (!confirm('¿Quitar este período? El calendario volverá a calcularse.')) return; cfg.exceptions = cfg.exceptions.filter(y => y.id !== x.id); save('Período retirado.'); };
       li.append(info, del); return li;
@@ -82,15 +84,20 @@
     if (!el('turnoAlerts').checked) return;
     const a = C.dueAlert(now, cfg); if (!a || store.get(ALERT + '-ultimo') === a.key) return;
     store.set(ALERT + '-ultimo', a.key);
-    const text = `Faltan ${a.minutes} min para tu ${a.kind === 'ingreso' ? 'ingreso al servicio' : 'salida al descanso'}.`;
+    const text = `Faltan ${a.minutes} min para tu ${a.kind === 'ingreso' ? 'ingreso al servicio' : a.toOff ? 'salida' : 'salida al descanso'}.`;
     const bar = el('turnoAlertBar'); bar.querySelector('span').textContent = text; bar.hidden = false; navigator.vibrate?.([200, 100, 200]);
     try { if (window.Notification?.permission === 'granted') new Notification('SITPOL · Mi Turno', { body: text }); } catch { /* Chrome para Android exige service worker: queda el aviso en pantalla */ }
   }
 
-  function fill() { const c = cfg || { work: 8, rest: 8, zone: 'continental', day: C.local(Date.now(), {}).slice(0, 10), start: '07:00' }; for (const k of ['work', 'rest', 'day', 'start', 'zone']) el('turno_' + k).value = c[k]; }
+  function fill() { const c = { daysOn: 9, daysOff: 3, ...(cfg || { work: 8, rest: 8, zone: 'continental', day: C.local(Date.now(), {}).slice(0, 10), start: '07:00' }) }; for (const k of KEYS) el('turno_' + k).value = c[k]; el('turno_today').value = ''; }
   document.querySelectorAll('[data-turno-preset]').forEach(b => b.onclick = () => { [el('turno_work').value, el('turno_rest').value] = b.dataset.turnoPreset.split('x'); });
+  el('turno_today').oninput = e => {
+    const n = Number(e.target.value); if (!Number.isInteger(n) || n < 1 || n > 120) return;
+    const t = Date.parse(C.local(Date.now(), { zone: el('turno_zone').value }).slice(0, 10)) - (n - 1) * C.D;
+    el('turno_day').value = new Date(t).toISOString().slice(0, 10);
+  };
   el('turnoForm').onsubmit = e => {
-    e.preventDefault(); const c = { exceptions: cfg?.exceptions || [] }; for (const k of ['work', 'rest', 'day', 'start', 'zone']) c[k] = el('turno_' + k).value; c.work = Number(c.work); c.rest = Number(c.rest);
+    e.preventDefault(); const c = { exceptions: cfg?.exceptions || [] }; for (const k of KEYS) c[k] = el('turno_' + k).value; for (const k of ['work', 'rest', 'daysOn', 'daysOff']) c[k] = Number(c[k]);
     const bad = C.validate(c); if (bad) return say(bad);
     cfg = c; picked = null; el('turnoConfig').open = false; save('Horario guardado en este dispositivo.'); el('turno').scrollIntoView({ block: 'start' });
   };
@@ -108,5 +115,6 @@
   el('turnoAlerts').onchange = async e => { store.set(ALERT, e.target.checked); if (e.target.checked) { try { if (window.Notification?.permission === 'default') await Notification.requestPermission(); } catch { } say('Avisos activos mientras SITPOL esté abierto. Con la app cerrada, usa el calendario del teléfono.'); render(); } };
   el('turnoAlertClose').onclick = () => { el('turnoAlertBar').hidden = true; };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { lastNext = null; render(); } });
-  fill(); el('turnoConfig').open = !cfg; exceptions(); render(); setInterval(render, 1000);
+  fill(); el('turnoConfig').open = !cfg; exceptions(); render();
+  if (cfg && cfg.daysOff === undefined) say('Nuevo: ya puedes indicar tu jornada, por ejemplo 9 días y 3 de franco. Abre Configurar horario y guarda.'); setInterval(render, 1000);
 })();

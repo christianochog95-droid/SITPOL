@@ -25,9 +25,14 @@
       .map(x => ({ ...x, a: parse(x.from, c), b: parse(x.to, c) }))
       .filter(x => x.b > x.a).sort((p, q) => p.a - q.a);
   }
+  // Jornada de N días y M de franco. Sin días de franco, el ciclo de horas es continuo.
+  const blocks = c => ({ on: Number(c && c.daysOn || 0), off: Number(c && c.daysOff || 0) });
   function validate(c) {
     const w = Number(c && c.work), r = Number(c && c.rest);
     if (!(w > 0 && w <= MAX_HOURS && r > 0 && r <= MAX_HOURS)) return 'Las horas deben estar entre 0,25 y 168.';
+    const { on, off } = blocks(c);
+    if (off && !(Number.isInteger(on) && on >= 1 && on <= 60 && Number.isInteger(off) && off > 0 && off <= 60)) return 'Los días de jornada deben estar entre 1 y 60, y los de franco entre 0 y 60.';
+    if (off && w > on * 24) return 'El turno no puede durar más que la jornada.';
     if (!Number.isFinite(parse(c.day + 'T' + c.start, c))) return 'Revisa la fecha y la hora de ingreso.';
     return '';
   }
@@ -39,21 +44,33 @@
     return '';
   }
 
+  function originAt(t, c) {
+    let origin = parse(c.day + 'T' + c.start, c);
+    for (const x of exceptions(c)) if (x.b <= t && x.resume === 'restart' && x.b > origin) origin = x.b;
+    return origin;
+  }
+  // Día de la jornada o del franco; cada día se cuenta desde la hora de ingreso.
+  function workday(t, c) {
+    const s = at(t, c), { on, off } = blocks(c);
+    if (!s || !off || s.state === 'waiting' || (s.state === 'off' && !s.auto)) return null;
+    const n = Math.floor(((t - originAt(t, c)) % ((on + off) * D)) / D) + 1;
+    return n > on ? { kind: 'franco', n: n - on, of: off } : { kind: 'jornada', n, of: on };
+  }
+
   // Estado en el instante t. Siempre a partir de la hora real: nunca descuenta de forma acumulada.
   function at(t, c) {
     if (validate(c)) return null;
     const w = c.work * H, r = c.rest * H, ex = exceptions(c);
     const inside = ex.find(x => t >= x.a && t < x.b);
     if (inside) return { state: 'off', type: inside.type, start: inside.a, next: inside.b };
-    let origin = parse(c.day + 'T' + c.start, c), floor = -Infinity;
-    for (const x of ex) if (x.b <= t) {
-      floor = x.b;
-      if (x.resume === 'restart' && x.b > origin) origin = x.b;
-    }
+    const origin = originAt(t, c); let floor = -Infinity;
+    for (const x of ex) if (x.b <= t) floor = x.b;
     const upcoming = ex.find(x => x.a > t), cap = upcoming ? upcoming.a : Infinity;
     if (t < origin) return { state: 'waiting', start: null, next: Math.min(origin, cap) };
-    const p = (t - origin) % (w + r), working = p < w;
-    const start = working ? t - p : t - p + w, end = working ? start + w : start + r;
+    const { on, off } = blocks(c), q = off ? (t - origin) % ((on + off) * D) : t - origin, block = t - q, franco = off ? block + on * D : Infinity;
+    if (t >= franco) return { state: 'off', type: 'franco', auto: true, start: Math.max(franco, floor), next: Math.min(franco + off * D, cap) };
+    const p = q % (w + r), working = p < w;
+    const start = working ? t - p : t - p + w, end = Math.min(working ? start + w : start + r, franco);
     return { state: working ? 'work' : 'rest', start: Math.max(start, floor), next: Math.min(end, cap) };
   }
 
@@ -83,7 +100,7 @@
     const kind = s.state === 'work' ? 'salida' : n.state === 'work' ? 'ingreso' : '';
     if (!kind) return null;
     const left = (s.next - now) / 60000, mark = [...marks].sort((a, b) => a - b).find(m => left <= m);
-    return mark ? { key: s.next + ':' + mark, kind, minutes: Math.max(1, Math.ceil(left)) } : null;
+    return mark ? { key: s.next + ':' + mark, kind, toOff: n.state === 'off', minutes: Math.max(1, Math.ceil(left)) } : null;
   }
 
   const icsDate = ms => new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g, '');
@@ -100,5 +117,5 @@
     L.push('END:VCALENDAR');
     return { text: L.join('\r\n') + '\r\n', count };
   }
-  return { H, D, parse, local, validate, validateException, exceptions, at, segments, day, nextWork, dueAlert, ics };
+  return { H, D, parse, local, validate, validateException, exceptions, at, workday, segments, day, nextWork, dueAlert, ics };
 });

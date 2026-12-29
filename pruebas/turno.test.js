@@ -27,3 +27,26 @@ test('avisos de ingreso y salida, sin repetir ni perderse tras una pausa', () =>
   assert.equal(a('2026-12-29T22:37').minutes, 23); assert.equal(a('2026-12-29T22:37').key, a('2026-12-29T22:40').key); assert.notEqual(a('2026-12-29T22:40').key, a('2026-12-29T22:45').key);
 });
 test('exportación al calendario', () => { const r = T.ics(T.parse('2026-12-29T08:00', base), 2, base); assert.equal(r.count, 2 + 1); assert.match(r.text, /DTSTART:20261230T040000Z\r\nDTEND:20261230T120000Z/); assert.equal((r.text.match(/BEGIN:VALARM/g) || []).length, r.count * 3); });
+const j = o => c({ daysOn: 9, daysOff: 3, ...o });
+test('jornada 9 y 3 con 8x8: francos automáticos que se repiten', () => {
+  is(j(), '2027-01-06T23:00', 'work', '2027-01-07T07:00'); is(j(), '2027-01-07T07:00', 'off', '2027-01-10T07:00');
+  is(j(), '2027-01-10T06:59', 'off', '2027-01-10T07:00'); is(j(), '2027-01-10T07:00', 'work', '2027-01-10T15:00');
+  is(j(), '2027-01-19T07:00', 'off', '2027-01-22T07:00'); is(j(), '2027-12-24T07:00', 'work');
+});
+test('jornada 9 y 3 con 12x12 y 24x48', () => {
+  is(j({ work: 12, rest: 12 }), '2027-01-06T19:00', 'rest', '2027-01-07T07:00'); is(j({ work: 12, rest: 12 }), '2027-01-08T12:00', 'off', '2027-01-10T07:00');
+  is(j({ work: 24, rest: 48 }), '2027-01-04T07:00', 'work', '2027-01-05T07:00'); is(j({ work: 24, rest: 48 }), '2027-01-07T07:00', 'off', '2027-01-10T07:00');
+});
+test('número de día de jornada y de franco', () => {
+  const d = (w, v = j()) => T.workday(T.parse(w, v), v);
+  assert.deepEqual(d('2026-12-29T07:00'), { kind: 'jornada', n: 1, of: 9 }); assert.deepEqual(d('2027-01-06T12:00'), { kind: 'jornada', n: 9, of: 9 });
+  assert.deepEqual(d('2027-01-09T12:00'), { kind: 'franco', n: 3, of: 3 }); assert.deepEqual(d('2027-01-10T07:00'), { kind: 'jornada', n: 1, of: 9 }); assert.equal(d('2026-12-29T08:00', base), null);
+});
+test('vacaciones con jornada nueva reinician los 9 días', () => {
+  const v = j({ exceptions: [ex('2027-01-04T07:00', '2027-01-15T07:00', 'restart')] });
+  is(v, '2027-01-15T07:00', 'work', '2027-01-15T15:00'); is(v, '2027-01-24T07:00', 'off', '2027-01-27T07:00');
+});
+test('sin días de franco el ciclo es continuo y se rechazan valores inválidos', () => {
+  is(c({ daysOn: 9, daysOff: 0 }), '2027-01-07T07:00', T.at(T.parse('2027-01-07T07:00', base), base).state);
+  for (const o of [{ daysOn: 0 }, { daysOff: -1 }, { daysOn: 2.5 }, { daysOff: 61 }]) assert.ok(T.validate(j(o)), JSON.stringify(o));
+});
