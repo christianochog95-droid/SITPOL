@@ -50,3 +50,20 @@ test('sin días de franco el ciclo es continuo y se rechazan valores inválidos'
   is(c({ daysOn: 9, daysOff: 0 }), '2027-01-07T07:00', T.at(T.parse('2027-01-07T07:00', base), base).state);
   for (const o of [{ daysOn: 0 }, { daysOff: -1 }, { daysOn: 2.5 }, { daysOff: 61 }]) assert.ok(T.validate(j(o)), JSON.stringify(o));
 });
+test('un horario guardado en 3.1 recibe 9 y 3 automáticamente', () => {
+  const { exceptions: _, ...old } = base, v = T.upgrade(old); assert.equal(T.validate(v), '');
+  for (const d of [7, 8, 9, 19, 20, 21, 31]) assert.ok(T.day(2027, 0, d, v).off >= 12, 'enero ' + d);
+  for (const d of [6, 10, 18, 22, 30]) assert.ok(T.day(2027, 0, d, v).off < 12, 'enero ' + d);
+  assert.equal(T.upgrade(j()).blockDay, undefined);
+});
+test('elegir el día de hoy mueve los francos y no el turno actual', () => {
+  for (const [w, r] of [[8, 8], [12, 12], [24, 48]]) for (const h of ['03:00', '08:00', '16:00', '23:30']) for (let n = 1; n <= 9; n++) {
+    const v = j({ work: w, rest: r, day: '2026-12-26' }), t = T.parse('2027-01-01T' + h, v), before = T.at(t, v), s = T.setToday(t, n, v);
+    assert.deepEqual(T.workday(t, s), { kind: 'jornada', n, of: 9 }); assert.equal(T.at(t, s).state, before.state, [w, r, h, n].join());
+  }
+  const v = j(), t = T.parse('2026-12-29T16:00', v); assert.deepEqual(T.workday(t, T.setToday(t, 11, v)), { kind: 'franco', n: 2, of: 3 });
+});
+test('cada jornada y franco duran exactamente 9 y 3 días al ajustar el día', () => {
+  const t = T.parse('2026-12-29T08:00', j()), v = T.setToday(t, 4, j()), off = T.segments(t, t + 40 * T.D, v).filter(s => s.state === 'off');
+  assert.equal(T.local(off[0].from, v), '2027-01-04T07:00'); assert.equal(T.local(off[0].to, v), '2027-01-07T07:00'); assert.equal(off[1].from - off[0].from, 12 * T.D);
+});

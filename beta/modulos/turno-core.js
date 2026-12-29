@@ -33,6 +33,7 @@
     const { on, off } = blocks(c);
     if (off && !(Number.isInteger(on) && on >= 1 && on <= 60 && Number.isInteger(off) && off > 0 && off <= 60)) return 'Los días de jornada deben estar entre 1 y 60, y los de franco entre 0 y 60.';
     if (off && w > on * 24) return 'El turno no puede durar más que la jornada.';
+    if (c.blockDay && !Number.isFinite(parse(c.blockDay + 'T' + c.start, c))) return 'Revisa el inicio de la jornada.';
     if (!Number.isFinite(parse(c.day + 'T' + c.start, c))) return 'Revisa la fecha y la hora de ingreso.';
     return '';
   }
@@ -44,18 +45,33 @@
     return '';
   }
 
-  function originAt(t, c) {
-    let origin = parse(c.day + 'T' + c.start, c);
-    for (const x of exceptions(c)) if (x.b <= t && x.resume === 'restart' && x.b > origin) origin = x.b;
-    return origin;
+  const mod = (a, b) => ((a % b) + b) % b;
+  // day/start: un ingreso conocido, fija qué turno toca. blockDay: primer día de la jornada. Son independientes.
+  function base(t, c) {
+    const cycle = (Number(c.work) + Number(c.rest)) * H, { on, off } = blocks(c), known = parse(c.day + 'T' + c.start, c);
+    let origin = off && c.blockDay ? parse(c.blockDay + 'T' + c.start, c) : known;
+    let phase = off ? mod(mod(known - origin, (on + off) * D), cycle) : 0;
+    for (const x of exceptions(c)) if (x.b <= t && x.resume === 'restart' && x.b > origin) { origin = x.b; phase = 0; }
+    return { origin, phase };
   }
   // Día de la jornada o del franco; cada día se cuenta desde la hora de ingreso.
   function workday(t, c) {
     const s = at(t, c), { on, off } = blocks(c);
     if (!s || !off || s.state === 'waiting' || (s.state === 'off' && !s.auto)) return null;
-    const n = Math.floor(((t - originAt(t, c)) % ((on + off) * D)) / D) + 1;
+    const n = Math.floor(((t - base(t, c).origin) % ((on + off) * D)) / D) + 1;
     return n > on ? { kind: 'franco', n: n - on, of: off } : { kind: 'jornada', n, of: on };
   }
+
+  // Indica que hoy es el día n (jornada y luego franco) sin cambiar el turno que toca ahora.
+  function setToday(t, n, c) {
+    const past = exceptions(c).filter(x => x.b <= t && x.resume === 'restart').pop(), out = { ...c };
+    if (past) { [out.day, out.start] = past.to.split('T'); out.exceptions = c.exceptions.map(x => parse(x.to, c) <= t ? { ...x, resume: 'phase' } : x); }
+    let first = parse(local(t, out).slice(0, 10) + 'T' + out.start, out); if (first > t) first -= D;
+    out.blockDay = local(first - (n - 1) * D, out).slice(0, 10);
+    return out;
+  }
+  // Horarios guardados antes de existir la jornada: 9 días y 3 de franco.
+  const upgrade = c => c && c.daysOff === undefined ? { ...c, daysOn: 9, daysOff: 3, blockDay: c.day } : c;
 
   // Estado en el instante t. Siempre a partir de la hora real: nunca descuenta de forma acumulada.
   function at(t, c) {
@@ -63,15 +79,15 @@
     const w = c.work * H, r = c.rest * H, ex = exceptions(c);
     const inside = ex.find(x => t >= x.a && t < x.b);
     if (inside) return { state: 'off', type: inside.type, start: inside.a, next: inside.b };
-    const origin = originAt(t, c); let floor = -Infinity;
+    const { origin, phase } = base(t, c); let floor = -Infinity;
     for (const x of ex) if (x.b <= t) floor = x.b;
     const upcoming = ex.find(x => x.a > t), cap = upcoming ? upcoming.a : Infinity;
     if (t < origin) return { state: 'waiting', start: null, next: Math.min(origin, cap) };
     const { on, off } = blocks(c), q = off ? (t - origin) % ((on + off) * D) : t - origin, block = t - q, franco = off ? block + on * D : Infinity;
     if (t >= franco) return { state: 'off', type: 'franco', auto: true, start: Math.max(franco, floor), next: Math.min(franco + off * D, cap) };
-    const p = q % (w + r), working = p < w;
+    const p = mod(q - phase, w + r), working = p < w;
     const start = working ? t - p : t - p + w, end = Math.min(working ? start + w : start + r, franco);
-    return { state: working ? 'work' : 'rest', start: Math.max(start, floor), next: Math.min(end, cap) };
+    return { state: working ? 'work' : 'rest', start: Math.max(start, floor, off ? block : -Infinity), next: Math.min(end, cap) };
   }
 
   function segments(from, to, c) {
@@ -117,5 +133,5 @@
     L.push('END:VCALENDAR');
     return { text: L.join('\r\n') + '\r\n', count };
   }
-  return { H, D, parse, local, validate, validateException, exceptions, at, workday, segments, day, nextWork, dueAlert, ics };
+  return { H, D, parse, local, validate, validateException, exceptions, at, workday, setToday, upgrade, segments, day, nextWork, dueAlert, ics };
 });

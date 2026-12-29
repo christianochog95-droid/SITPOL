@@ -9,7 +9,7 @@
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   const pad = n => String(n).padStart(2, '0');
   const KEYS = ['work', 'rest', 'day', 'start', 'zone', 'daysOn', 'daysOff'];
-  let cfg = store.get(KEY); if (cfg && C.validate(cfg)) cfg = null;
+  let cfg = store.get(KEY); const old = !!cfg && cfg.daysOff === undefined; cfg = C.upgrade(cfg); if (cfg && C.validate(cfg)) cfg = null; if (cfg && old) store.set(KEY, cfg);
   let view = null, picked = null, lastNext = null;
 
   const hour = t => C.local(t, cfg).slice(11);
@@ -40,7 +40,16 @@
   function events(now) {
     const rows = []; let t = C.at(now, cfg).next;
     for (let i = 0; i < 6; i++) { const r = node('li'); r.append(node('span', '', changeName(t)), node('strong', '', when(t))); rows.push(r); const n = C.at(t, cfg); if (!n) break; t = n.next; }
-    el('turnoEvents').replaceChildren(...rows);
+    el('turnoEvents').replaceChildren(...rows); todaySelect(now);
+  }
+  function todaySelect(now) {
+    const w = C.workday(now, cfg), sel = el('turnoToday'); el('turnoTodayBox').hidden = !w; if (!w) return;
+    const opt = (n, t) => { const o = node('option', '', t); o.value = n; return o; }, list = [];
+    for (let i = 1; i <= cfg.daysOn; i++) list.push(opt(i, `Día ${i} de ${cfg.daysOn} de jornada`));
+    for (let i = 1; i <= cfg.daysOff; i++) list.push(opt(cfg.daysOn + i, `Franco, día ${i} de ${cfg.daysOff}`));
+    sel.replaceChildren(...list); sel.value = String(w.kind === 'franco' ? cfg.daysOn + w.n : w.n);
+    let t = now, a = null; for (let i = 0; i < 400 && !a; i++) { const s = C.at(t, cfg); if (!s) break; if (s.auto) a = { from: s.start, to: s.next }; t = s.next; }
+    el('turnoFranco').textContent = a ? (a.from <= now ? 'Tu franco termina: ' + when(a.to) : 'Próximo franco: ' + when(a.from) + ' · regresas ' + when(a.to)) : '';
   }
   function calendar() {
     if (!cfg) return;
@@ -55,7 +64,7 @@
       const info = C.day(y, m, d, cfg), id = `${y}-${pad(m + 1)}-${pad(d)}`, b = node('button', 'turno-day'); sum += info.work;
       b.type = 'button'; b.dataset.kind = info.off >= 12 ? 'off' : info.work ? 'work' : info.rest ? 'rest' : 'none';
       if (id === today) b.setAttribute('aria-current', 'date'); b.setAttribute('aria-pressed', String(id === picked));
-      const text = info.work ? +info.work.toFixed(1) + ' h' : info.off >= 12 ? (info.parts.some(p => p.type === 'franco') ? 'Franco' : 'Libre') : info.rest ? '0 h' : '–';
+      const text = info.off >= 12 ? (info.parts.some(p => p.type === 'franco') ? 'Franco' : 'Libre') : info.work ? +info.work.toFixed(1) + ' h' : info.rest ? '0 h' : '–';
       b.append(node('b', '', d), node('small', '', text)); b.setAttribute('aria-label', `${d}: ${info.work ? +info.work.toFixed(1) + ' horas de servicio' : 'sin servicio'}`);
       b.onclick = () => { picked = id; calendar(); }; cells.push(b);
     }
@@ -89,15 +98,12 @@
     try { if (window.Notification?.permission === 'granted') new Notification('SITPOL · Mi Turno', { body: text }); } catch { /* Chrome para Android exige service worker: queda el aviso en pantalla */ }
   }
 
-  function fill() { const c = { daysOn: 9, daysOff: 3, ...(cfg || { work: 8, rest: 8, zone: 'continental', day: C.local(Date.now(), {}).slice(0, 10), start: '07:00' }) }; for (const k of KEYS) el('turno_' + k).value = c[k]; el('turno_today').value = ''; }
+  function fill() { const c = { daysOn: 9, daysOff: 3, ...(cfg || { work: 8, rest: 8, zone: 'continental', day: C.local(Date.now(), {}).slice(0, 10), start: '07:00' }) }; for (const k of KEYS) el('turno_' + k).value = c[k]; }
   document.querySelectorAll('[data-turno-preset]').forEach(b => b.onclick = () => { [el('turno_work').value, el('turno_rest').value] = b.dataset.turnoPreset.split('x'); });
-  el('turno_today').oninput = e => {
-    const n = Number(e.target.value); if (!Number.isInteger(n) || n < 1 || n > 120) return;
-    const t = Date.parse(C.local(Date.now(), { zone: el('turno_zone').value }).slice(0, 10)) - (n - 1) * C.D;
-    el('turno_day').value = new Date(t).toISOString().slice(0, 10);
-  };
+  el('turnoToday').onchange = e => { cfg = C.setToday(Date.now(), Number(e.target.value), cfg); picked = null; fill(); save('Listo: calendario y francos recalculados.'); };
   el('turnoForm').onsubmit = e => {
     e.preventDefault(); const c = { exceptions: cfg?.exceptions || [] }; for (const k of KEYS) c[k] = el('turno_' + k).value; for (const k of ['work', 'rest', 'daysOn', 'daysOff']) c[k] = Number(c[k]);
+    const today = C.local(Date.now(), c).slice(0, 10); c.blockDay = !cfg || c.day > today ? c.day : cfg.blockDay || c.day;
     const bad = C.validate(c); if (bad) return say(bad);
     cfg = c; picked = null; el('turnoConfig').open = false; save('Horario guardado en este dispositivo.'); el('turno').scrollIntoView({ block: 'start' });
   };
@@ -116,5 +122,6 @@
   el('turnoAlertClose').onclick = () => { el('turnoAlertBar').hidden = true; };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { lastNext = null; render(); } });
   fill(); el('turnoConfig').open = !cfg; exceptions(); render();
-  if (cfg && cfg.daysOff === undefined) say('Nuevo: ya puedes indicar tu jornada, por ejemplo 9 días y 3 de franco. Abre Configurar horario y guarda.'); setInterval(render, 1000);
+  if (cfg && old) say('Se añadió tu jornada de 9 días y 3 de franco.');
+  setInterval(render, 1000);
 })();
