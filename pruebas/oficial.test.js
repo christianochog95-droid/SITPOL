@@ -3,11 +3,12 @@ const test = require('node:test'), assert = require('node:assert'), fs = require
 const { createHash } = require('node:crypto');
 const root = path.join(__dirname, '..');
 test('la versión oficial no cambió', () => {
-  const autorizada = { // v3.7, publicada el 29/12/2026. Anterior: commit 2d9a758 (v3.5)
-    'index.html': 'fb79a4dbfc5dce21b00dc941c3a30b9666ee3f5cc833a1c42981717cbb989a83',
-    'sw.js': '8128389d26186dd57ec288651c5edd7ebba2a73d1003bc670659cec75e1fdb82',
+  const autorizada = { // v3.8, publicada el 01/01/2027. Anterior: commit c5d946a (v3.7)
+    'index.html': '97711783abd4839bb8e0e0cc313a41daf9cfefda7a6977d8f5d56d28bf0b141f',
+    'sw.js': '7a7a331c338c1625aac8d41af8e0d71c5ddb1b2f83a67a4fff0562e6d1c84de0',
     'manifest.json': 'c16909dcd8789a59c56adc2f9c6e01c3239da299233445cca50103f6116c49d1',
     'modulos/app.js': '98303d6d2754835525e675dc9a90dfeda0078f1761fd28aed81638569eb8ba07',
+    'modulos/camara.js': '179e4812c03dc180d5d5aeb884ef9fb183a37df43b77ffb24530755d7c6d0a89',
     'modulos/inicio.js': '7a8ff7db59348997edcbc10e65a7b8ca463be46a0703bbb1dac1d07bef0c9025',
     'modulos/modulos.css': '73ad3efe7d6894350466f08f835ca88d03ccf1da3e21fe4eb96ca52667978060',
     'modulos/sello.js': 'bf0aa46030ec28422370f6edc55976f287e3cfd946317902577a6c9abd82f914',
