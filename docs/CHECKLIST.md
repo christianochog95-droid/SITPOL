@@ -31,6 +31,7 @@ Desarrollado por 8G · Actualizado: 29/12/2026 · Rama: `desarrollo`
 - [x] Avisos de Mi Turno mediante service worker (falta comprobar en Android real)
 - [x] Oficial v3.7 (publicada el 29/12/2026 con autorización): instalable, con pasos para Android, iPhone y computadora
 - [ ] Comprobar la instalación en un iPhone real
+- [x] BETA v3.9 (publicada el 01/01/2027): destello, vibración, aviso, desplazamiento a la foto y guardado automático
 - [x] Oficial v3.8 (publicada el 01/01/2027 con autorización): cámara automática
 - [x] BETA v3.8 (publicada el 01/01/2027): la cámara se abre sola al entrar en «Cámara» o «Foto con GPS»
 
