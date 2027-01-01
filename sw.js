@@ -1,8 +1,8 @@
 /* SITPOL · Uso sin internet. Solo guarda la propia aplicación: nunca ubicaciones, fotos, extractos, mapas ni respuestas de servicios. Desarrollado por 8G */
 'use strict';
-const VERSION = '3.8', PREFIX = 'sitpol-app-', CACHE = PREFIX + VERSION;
+const VERSION = '3.9', PREFIX = 'sitpol-app-', CACHE = PREFIX + VERSION;
 const LEAFLET = ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
-const SHELL = ['./', 'modulos/modulos.css?v=3.8', 'modulos/sello.js?v=3.8', 'modulos/camara.js?v=3.8', 'modulos/turno-core.js?v=3.8', 'modulos/turno.js?v=3.8', 'modulos/inicio.js?v=3.8', 'modulos/app.js?v=3.8', 'manifest.json', 'iconos/icono-192.png'];
+const SHELL = ['./', 'modulos/modulos.css?v=3.9', 'modulos/sello.js?v=3.9', 'modulos/camara.js?v=3.9', 'modulos/turno-core.js?v=3.9', 'modulos/turno.js?v=3.9', 'modulos/inicio.js?v=3.9', 'modulos/app.js?v=3.9', 'manifest.json', 'iconos/icono-192.png'];
 const HOME = new URL('./', self.registration.scope).href, FILES = new Set(SHELL.map(f => new URL(f, HOME).href));
 
 self.addEventListener('install', e => e.waitUntil((async () => {
